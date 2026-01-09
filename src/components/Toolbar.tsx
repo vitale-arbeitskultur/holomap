@@ -145,19 +145,30 @@ export function Toolbar({ svgRef }: ToolbarProps) {
 
   return (
     <>
-      <div className="flex items-center gap-2 p-4 border-b bg-white">
-        <Button variant="outline" onClick={handleNewDiagram}>
+      <div className="flex items-center gap-2 p-4 border-b" style={{ backgroundColor: '#21474d' }}>
+        <Button
+          variant="outline"
+          onClick={handleNewDiagram}
+          className="border-white/30 text-white hover:bg-white/10 hover:text-white"
+        >
           Neu
         </Button>
 
-        <div className="w-px h-6 bg-gray-200" />
+        <div className="w-px h-6 bg-white/30" />
 
-        <Button onClick={handleAddCircle}>+ Kreis</Button>
+        <Button
+          onClick={handleAddCircle}
+          className="text-[#21474d] hover:opacity-90"
+          style={{ backgroundColor: '#efb708' }}
+        >
+          + Kreis
+        </Button>
 
         <Button
           variant="outline"
           onClick={handleEditCircle}
           disabled={!selectedCircle}
+          className="border-white/30 text-white hover:bg-white/10 hover:text-white disabled:opacity-50"
         >
           Bearbeiten
         </Button>
@@ -166,15 +177,19 @@ export function Toolbar({ svgRef }: ToolbarProps) {
           variant="destructive"
           onClick={handleDelete}
           disabled={!selectedCircle}
+          className="disabled:opacity-50"
+          style={{ backgroundColor: '#a63634' }}
         >
           Löschen
         </Button>
 
-        <div className="w-px h-6 bg-gray-200" />
+        <div className="w-px h-6 bg-white/30" />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline">Export</Button>
+            <Button variant="outline" className="border-white/30 text-white hover:bg-white/10 hover:text-white">
+              Export
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             <DropdownMenuItem onClick={handleExportJSON}>
@@ -186,7 +201,11 @@ export function Toolbar({ svgRef }: ToolbarProps) {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Button variant="outline" onClick={handleImportClick}>
+        <Button
+          variant="outline"
+          onClick={handleImportClick}
+          className="border-white/30 text-white hover:bg-white/10 hover:text-white"
+        >
           Import
         </Button>
 
@@ -198,13 +217,17 @@ export function Toolbar({ svgRef }: ToolbarProps) {
           className="hidden"
         />
 
-        <div className="w-px h-6 bg-gray-200" />
+        <div className="w-px h-6 bg-white/30" />
 
         <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500">Schrift:</span>
+          <span className="text-sm text-white/70">Schrift:</span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" style={{ fontFamily: `'${fontFamily}', sans-serif` }}>
+              <Button
+                variant="outline"
+                className="border-white/30 text-white hover:bg-white/10 hover:text-white"
+                style={{ fontFamily: `'${fontFamily}', sans-serif` }}
+              >
                 {fontFamily}
               </Button>
             </DropdownMenuTrigger>
@@ -224,7 +247,7 @@ export function Toolbar({ svgRef }: ToolbarProps) {
         </div>
 
         {selectedCircle && (
-          <span className="ml-auto text-sm text-gray-500">
+          <span className="ml-auto text-sm text-white/70">
             Ausgewählt: {selectedCircle.name}
           </span>
         )}

@@ -15,6 +15,23 @@ export default function Home() {
         <CircleDiagram svgRef={svgRef} />
         <ZoomControls svgRef={svgRef} />
       </div>
+      <footer
+        className="flex items-center justify-center gap-1 py-2 text-sm text-white/80"
+        style={{ backgroundColor: '#21474d' }}
+      >
+        <span>Made with</span>
+        <span style={{ color: '#a63634' }}>♥</span>
+        <span>by</span>
+        <a
+          href="https://vitale-arbeitskultur.de"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium hover:underline"
+          style={{ color: '#efb708' }}
+        >
+          Vitale Arbeitskultur GmbH
+        </a>
+      </footer>
     </div>
   );
 }
