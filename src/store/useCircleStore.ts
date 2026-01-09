@@ -1,0 +1,192 @@
+import { create } from 'zustand';
+import { Circle, DEFAULT_COLOR, FontName } from '@/types/circle';
+
+function generateId(): string {
+  return Math.random().toString(36).substring(2, 11);
+}
+
+function findCircleById(circle: Circle | null, id: string): Circle | null {
+  if (!circle) return null;
+  if (circle.id === id) return circle;
+  for (const child of circle.children) {
+    const found = findCircleById(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function findParentById(circle: Circle | null, id: string): Circle | null {
+  if (!circle) return null;
+  for (const child of circle.children) {
+    if (child.id === id) return circle;
+    const found = findParentById(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function countDescendants(circle: Circle): number {
+  let count = 0;
+  for (const child of circle.children) {
+    count += 1 + countDescendants(child);
+  }
+  return count;
+}
+
+function deleteCircleFromTree(circle: Circle, id: string): Circle {
+  return {
+    ...circle,
+    children: circle.children
+      .filter((child) => child.id !== id)
+      .map((child) => deleteCircleFromTree(child, id)),
+  };
+}
+
+function updateCircleInTree(
+  circle: Circle,
+  id: string,
+  updates: Partial<Circle>
+): Circle {
+  if (circle.id === id) {
+    return { ...circle, ...updates, id: circle.id };
+  }
+  return {
+    ...circle,
+    children: circle.children.map((child) =>
+      updateCircleInTree(child, id, updates)
+    ),
+  };
+}
+
+function addChildToCircle(circle: Circle, parentId: string, newChild: Circle): Circle {
+  if (circle.id === parentId) {
+    return {
+      ...circle,
+      children: [...circle.children, newChild],
+    };
+  }
+  return {
+    ...circle,
+    children: circle.children.map((child) =>
+      addChildToCircle(child, parentId, newChild)
+    ),
+  };
+}
+
+interface CircleStore {
+  root: Circle | null;
+  selectedId: string | null;
+  fontFamily: FontName;
+
+  // Actions
+  createCircle: (parentId: string | null, name: string, color?: string) => void;
+  updateCircle: (id: string, updates: Partial<Circle>) => void;
+  deleteCircle: (id: string) => void;
+  setSelected: (id: string | null) => void;
+  setFontFamily: (font: FontName) => void;
+  importJSON: (data: Circle) => void;
+  newDiagram: () => void;
+  getSelectedCircle: () => Circle | null;
+  getCircleById: (id: string) => Circle | null;
+  getDescendantCount: (id: string) => number;
+}
+
+const createDefaultRoot = (): Circle => ({
+  id: generateId(),
+  name: 'Organisation',
+  color: DEFAULT_COLOR,
+  children: [],
+});
+
+export const useCircleStore = create<CircleStore>((set, get) => ({
+  root: createDefaultRoot(),
+  selectedId: null,
+  fontFamily: 'Inter',
+
+  createCircle: (parentId, name, color = DEFAULT_COLOR) => {
+    const newCircle: Circle = {
+      id: generateId(),
+      name,
+      color,
+      children: [],
+    };
+
+    set((state) => {
+      if (parentId === null) {
+        // Create as root
+        return { root: newCircle };
+      }
+
+      if (!state.root) {
+        return { root: newCircle };
+      }
+
+      return {
+        root: addChildToCircle(state.root, parentId, newCircle),
+      };
+    });
+  },
+
+  updateCircle: (id, updates) => {
+    set((state) => {
+      if (!state.root) return state;
+      return {
+        root: updateCircleInTree(state.root, id, updates),
+      };
+    });
+  },
+
+  deleteCircle: (id) => {
+    set((state) => {
+      if (!state.root) return state;
+
+      // If deleting root, create new default root
+      if (state.root.id === id) {
+        return {
+          root: createDefaultRoot(),
+          selectedId: null,
+        };
+      }
+
+      return {
+        root: deleteCircleFromTree(state.root, id),
+        selectedId: state.selectedId === id ? null : state.selectedId,
+      };
+    });
+  },
+
+  setSelected: (id) => {
+    set({ selectedId: id });
+  },
+
+  setFontFamily: (font) => {
+    set({ fontFamily: font });
+  },
+
+  importJSON: (data) => {
+    set({ root: data, selectedId: null });
+  },
+
+  newDiagram: () => {
+    set({
+      root: createDefaultRoot(),
+      selectedId: null,
+    });
+  },
+
+  getSelectedCircle: () => {
+    const { root, selectedId } = get();
+    if (!selectedId) return null;
+    return findCircleById(root, selectedId);
+  },
+
+  getCircleById: (id) => {
+    return findCircleById(get().root, id);
+  },
+
+  getDescendantCount: (id) => {
+    const circle = findCircleById(get().root, id);
+    if (!circle) return 0;
+    return countDescendants(circle);
+  },
+}));
