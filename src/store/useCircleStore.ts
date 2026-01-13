@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { Circle, DEFAULT_COLOR, FontName } from '@/types/circle';
+import { HolomapExport } from '@/lib/export';
 
 export interface LegendEntry {
   id: string;
@@ -7,9 +8,21 @@ export interface LegendEntry {
   label: string;
 }
 
-export interface DragState {
-  draggingId: string;
-  targetParentId: string | null;
+export interface ColorLabel {
+  color: string;
+  label: string;
+}
+
+function collectUniqueColors(circle: Circle | null): Set<string> {
+  const colors = new Set<string>();
+  if (!circle) return colors;
+
+  colors.add(circle.color);
+  for (const child of circle.children) {
+    const childColors = collectUniqueColors(child);
+    childColors.forEach(c => colors.add(c));
+  }
+  return colors;
 }
 
 function generateId(): string {
@@ -74,36 +87,14 @@ function addChildToCircle(circle: Circle, parentId: string, newChild: Circle): C
   };
 }
 
-function removeCircleFromParent(circle: Circle, circleId: string): Circle {
-  return {
-    ...circle,
-    children: circle.children
-      .filter((child) => child.id !== circleId)
-      .map((child) => removeCircleFromParent(child, circleId)),
-  };
-}
-
-function isDescendant(circle: Circle, ancestorId: string, targetId: string): boolean {
-  if (circle.id === ancestorId) {
-    return findCircleById(circle, targetId) !== null;
-  }
-  for (const child of circle.children) {
-    if (isDescendant(child, ancestorId, targetId)) return true;
-  }
-  return false;
-}
-
 interface CircleStore {
   root: Circle | null;
   selectedId: string | null;
   fontFamily: FontName;
 
   // Legend
-  legend: LegendEntry[];
+  colorLabels: Record<string, string>; // Maps color -> label
   showLegend: boolean;
-
-  // Drag & Drop
-  dragState: DragState | null;
 
   // Actions
   createCircle: (parentId: string | null, name: string, color?: string) => void;
@@ -111,24 +102,17 @@ interface CircleStore {
   deleteCircle: (id: string) => void;
   setSelected: (id: string | null) => void;
   setFontFamily: (font: FontName) => void;
-  importJSON: (data: Circle) => void;
+  importData: (data: HolomapExport) => void;
+  getExportData: () => HolomapExport;
   newDiagram: () => void;
   getSelectedCircle: () => Circle | null;
   getCircleById: (id: string) => Circle | null;
   getDescendantCount: (id: string) => number;
 
   // Legend actions
-  addLegendEntry: (color: string, label: string) => void;
-  updateLegendEntry: (id: string, updates: Partial<Omit<LegendEntry, 'id'>>) => void;
-  deleteLegendEntry: (id: string) => void;
+  getLegendEntries: () => LegendEntry[];
+  setColorLabel: (color: string, label: string) => void;
   toggleLegend: () => void;
-
-  // Drag & Drop actions
-  startDrag: (circleId: string) => void;
-  setDragTarget: (parentId: string | null) => void;
-  endDrag: () => void;
-  moveCircle: (circleId: string, newParentId: string) => void;
-  canDropOn: (targetId: string) => boolean;
 }
 
 const createDefaultRoot = (): Circle => ({
@@ -142,9 +126,8 @@ export const useCircleStore = create<CircleStore>((set, get) => ({
   root: createDefaultRoot(),
   selectedId: null,
   fontFamily: 'Inter',
-  legend: [],
+  colorLabels: {},
   showLegend: false,
-  dragState: null,
 
   createCircle: (parentId, name, color = DEFAULT_COLOR) => {
     const newCircle: Circle = {
@@ -206,14 +189,30 @@ export const useCircleStore = create<CircleStore>((set, get) => ({
     set({ fontFamily: font });
   },
 
-  importJSON: (data) => {
-    set({ root: data, selectedId: null });
+  importData: (data) => {
+    set({
+      root: data.root,
+      colorLabels: data.colorLabels,
+      showLegend: data.showLegend,
+      selectedId: null,
+    });
+  },
+
+  getExportData: () => {
+    const { root, colorLabels, showLegend } = get();
+    return {
+      root: root!,
+      colorLabels,
+      showLegend,
+    };
   },
 
   newDiagram: () => {
     set({
       root: createDefaultRoot(),
       selectedId: null,
+      colorLabels: {},
+      showLegend: false,
     });
   },
 
@@ -234,95 +233,29 @@ export const useCircleStore = create<CircleStore>((set, get) => ({
   },
 
   // Legend actions
-  addLegendEntry: (color, label) => {
-    const newEntry: LegendEntry = {
-      id: generateId(),
-      color,
-      label,
-    };
-    set((state) => ({
-      legend: [...state.legend, newEntry],
-    }));
+  getLegendEntries: () => {
+    const { root, colorLabels } = get();
+    const uniqueColors = collectUniqueColors(root);
+    const entries: LegendEntry[] = [];
+
+    uniqueColors.forEach((color) => {
+      entries.push({
+        id: color, // Use color as ID since it's unique
+        color,
+        label: colorLabels[color] || 'Nicht gesetzt',
+      });
+    });
+
+    return entries;
   },
 
-  updateLegendEntry: (id, updates) => {
+  setColorLabel: (color, label) => {
     set((state) => ({
-      legend: state.legend.map((entry) =>
-        entry.id === id ? { ...entry, ...updates } : entry
-      ),
-    }));
-  },
-
-  deleteLegendEntry: (id) => {
-    set((state) => ({
-      legend: state.legend.filter((entry) => entry.id !== id),
+      colorLabels: { ...state.colorLabels, [color]: label },
     }));
   },
 
   toggleLegend: () => {
     set((state) => ({ showLegend: !state.showLegend }));
-  },
-
-  // Drag & Drop actions
-  startDrag: (circleId) => {
-    set({ dragState: { draggingId: circleId, targetParentId: null } });
-  },
-
-  setDragTarget: (parentId) => {
-    set((state) => {
-      if (!state.dragState) return state;
-      return {
-        dragState: { ...state.dragState, targetParentId: parentId },
-      };
-    });
-  },
-
-  endDrag: () => {
-    set({ dragState: null });
-  },
-
-  moveCircle: (circleId, newParentId) => {
-    set((state) => {
-      if (!state.root) return state;
-
-      // Don't move to itself
-      if (circleId === newParentId) return state;
-
-      // Don't move root
-      if (state.root.id === circleId) return state;
-
-      // Don't move to a descendant
-      if (isDescendant(state.root, circleId, newParentId)) return state;
-
-      // Get the circle to move
-      const circleToMove = findCircleById(state.root, circleId);
-      if (!circleToMove) return state;
-
-      // Remove from current parent
-      let newRoot = removeCircleFromParent(state.root, circleId);
-
-      // Add to new parent
-      newRoot = addChildToCircle(newRoot, newParentId, circleToMove);
-
-      return { root: newRoot };
-    });
-  },
-
-  canDropOn: (targetId) => {
-    const { dragState, root } = get();
-    if (!dragState || !root) return false;
-
-    const { draggingId } = dragState;
-
-    // Can't drop on itself
-    if (draggingId === targetId) return false;
-
-    // Can't drop root
-    if (root.id === draggingId) return false;
-
-    // Can't drop on descendant
-    if (isDescendant(root, draggingId, targetId)) return false;
-
-    return true;
   },
 }));

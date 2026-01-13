@@ -56,12 +56,6 @@ export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
     selectedId,
     setSelected,
     fontFamily,
-    dragState,
-    startDrag,
-    setDragTarget,
-    endDrag,
-    moveCircle,
-    canDropOn,
   } = useCircleStore();
 
   const renderDiagram = useCallback(() => {
@@ -91,8 +85,13 @@ export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
       g = svg.append('g').attr('class', 'diagram-content');
     }
 
-    // Center the diagram
-    g.attr('transform', `translate(20, 20)`);
+    // Apply current zoom transform (or default if none)
+    if (zoomRef.current && svgRef.current) {
+      const currentTransform = d3.zoomTransform(svgRef.current);
+      g.attr('transform', currentTransform.toString());
+    } else {
+      g.attr('transform', `translate(20, 20)`);
+    }
 
     // Create circles
     const nodes = g
@@ -235,81 +234,6 @@ export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
       setSelected(d.data.id);
     });
 
-    // Add drag behavior
-    const dragBehavior = d3
-      .drag<SVGGElement, PackedCircle>()
-      .on('start', function (event, d) {
-        // Don't allow dragging root
-        if (d.parent === null) return;
-
-        event.sourceEvent.stopPropagation();
-        startDrag(d.data.id);
-
-        // Add dragging class
-        d3.select(this).classed('dragging', true);
-        d3.select(this).raise(); // Bring to front
-      })
-      .on('drag', function (event, d) {
-        if (!dragState && d.parent === null) return;
-
-        // Move the dragged element visually
-        const [mouseX, mouseY] = d3.pointer(event.sourceEvent, g.node());
-
-        d3.select(this)
-          .select('circle')
-          .attr('cx', mouseX)
-          .attr('cy', mouseY);
-
-        d3.select(this)
-          .select('text')
-          .attr('x', mouseX)
-          .attr('y', mouseY);
-
-        // Find potential drop target
-        const allNodes = packedRoot.descendants();
-        let targetNode: PackedCircle | null = null;
-
-        for (const node of allNodes) {
-          if (node.data.id === d.data.id) continue;
-
-          const dx = mouseX - node.x;
-          const dy = mouseY - node.y;
-          const distance = Math.sqrt(dx * dx + dy * dy);
-
-          if (distance < node.r && canDropOn(node.data.id)) {
-            targetNode = node;
-            break;
-          }
-        }
-
-        // Update visual feedback
-        nodes.select('circle').classed('drop-target', (n) =>
-          targetNode !== null && n.data.id === targetNode.data.id
-        );
-
-        setDragTarget(targetNode?.data.id || null);
-      })
-      .on('end', function (event, d) {
-        if (d.parent === null) return;
-
-        d3.select(this).classed('dragging', false);
-
-        // Remove drop target highlight
-        nodes.select('circle').classed('drop-target', false);
-
-        // Get current drag state before ending
-        const currentDragState = useCircleStore.getState().dragState;
-
-        if (currentDragState?.targetParentId) {
-          moveCircle(d.data.id, currentDragState.targetParentId);
-        }
-
-        endDrag();
-      });
-
-    // Apply drag behavior to all nodes except root
-    nodes.filter((d) => d.parent !== null).call(dragBehavior);
-
     // Click on background to deselect
     svg.on('click', () => {
       setSelected(null);
@@ -321,7 +245,7 @@ export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
         .zoom<SVGSVGElement, unknown>()
         .scaleExtent([0.1, 4])
         .on('zoom', (event) => {
-          g.attr('transform', event.transform);
+          svg.select('g.diagram-content').attr('transform', event.transform);
         });
 
       svg.call(zoomRef.current);
@@ -361,7 +285,7 @@ export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
         );
       };
     }
-  }, [root, selectedId, setSelected, svgRef, fontFamily, dragState, startDrag, setDragTarget, endDrag, moveCircle, canDropOn]);
+  }, [root, selectedId, setSelected, svgRef, fontFamily]);
 
   useEffect(() => {
     renderDiagram();

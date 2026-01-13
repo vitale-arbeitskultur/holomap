@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useCircleStore } from '@/store/useCircleStore';
 import { CircleEditor } from './CircleEditor';
-import { exportJSON, importJSON, exportSVG } from '@/lib/export';
+import { exportJSON, importJSON, exportSVG, HolomapExport } from '@/lib/export';
 import { AVAILABLE_FONTS, FontName } from '@/types/circle';
 
 interface ToolbarProps {
@@ -41,7 +41,9 @@ export function Toolbar({ svgRef }: ToolbarProps) {
     newDiagram,
     setFontFamily,
     toggleLegend,
-    importJSON: importData,
+    importData,
+    getExportData,
+    getLegendEntries,
     getSelectedCircle,
     getDescendantCount,
   } = useCircleStore();
@@ -51,7 +53,7 @@ export function Toolbar({ svgRef }: ToolbarProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [newDiagramDialogOpen, setNewDiagramDialogOpen] = useState(false);
   const [importWarningOpen, setImportWarningOpen] = useState(false);
-  const [pendingImportData, setPendingImportData] = useState<unknown>(null);
+  const [pendingImportData, setPendingImportData] = useState<HolomapExport | null>(null);
 
   const selectedCircle = getSelectedCircle();
   const descendantCount = selectedId ? getDescendantCount(selectedId) : 0;
@@ -100,13 +102,14 @@ export function Toolbar({ svgRef }: ToolbarProps) {
 
   const handleExportJSON = () => {
     if (root) {
-      exportJSON(root);
+      exportJSON(getExportData());
     }
   };
 
   const handleExportSVG = () => {
     if (svgRef.current) {
-      exportSVG(svgRef.current, fontFamily);
+      const legendEntries = showLegend ? getLegendEntries() : undefined;
+      exportSVG(svgRef.current, fontFamily, legendEntries);
     }
   };
 
@@ -139,7 +142,7 @@ export function Toolbar({ svgRef }: ToolbarProps) {
 
   const confirmImport = () => {
     if (pendingImportData) {
-      importData(pendingImportData as Parameters<typeof importData>[0]);
+      importData(pendingImportData);
     }
     setPendingImportData(null);
     setImportWarningOpen(false);
