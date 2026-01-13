@@ -31,9 +31,11 @@ export function CircleEditor({
   const [name, setName] = useState('');
   const [color, setColor] = useState(DEFAULT_COLOR);
 
+  // Initialize state when dialog opens - this is intentional for form reset
   useEffect(() => {
     if (open) {
       if (mode === 'edit' && circle) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setName(circle.name);
         setColor(circle.color);
       } else {

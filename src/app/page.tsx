@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import { CircleDiagram } from '@/components/CircleDiagram';
 import { Toolbar } from '@/components/Toolbar';
 import { ZoomControls } from '@/components/ZoomControls';
+import { Legend } from '@/components/Legend';
 
 export default function Home() {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -14,6 +15,7 @@ export default function Home() {
       <div className="flex-1 relative overflow-hidden">
         <CircleDiagram svgRef={svgRef} />
         <ZoomControls svgRef={svgRef} />
+        <Legend />
       </div>
       <footer
         className="flex items-center justify-center gap-1 py-2 text-sm text-white/80"

@@ -34,11 +34,13 @@ export function Toolbar({ svgRef }: ToolbarProps) {
     root,
     selectedId,
     fontFamily,
+    showLegend,
     createCircle,
     updateCircle,
     deleteCircle,
     newDiagram,
     setFontFamily,
+    toggleLegend,
     importJSON: importData,
     getSelectedCircle,
     getDescendantCount,
@@ -145,12 +147,12 @@ export function Toolbar({ svgRef }: ToolbarProps) {
 
   return (
     <>
-      <div className="flex items-center gap-2 p-4 border-b" style={{ backgroundColor: '#21474d' }}>
+      <div className="flex items-center gap-2 p-4 border-b relative z-50" style={{ backgroundColor: '#21474d' }}>
         <Button
           variant="outline"
           onClick={handleNewDiagram}
-          className="border-white/30 hover:bg-white/10"
-          style={{ color: '#ffffff', backgroundColor: 'transparent' }}
+          className="hover:opacity-90"
+          style={{ color: '#21474d', backgroundColor: '#f0f0f0' }}
         >
           Neu
         </Button>
@@ -169,8 +171,8 @@ export function Toolbar({ svgRef }: ToolbarProps) {
           variant="outline"
           onClick={handleEditCircle}
           disabled={!selectedCircle}
-          className="border-white/30 hover:bg-white/10 disabled:opacity-50"
-          style={{ color: '#ffffff', backgroundColor: 'transparent' }}
+          className="hover:opacity-90 disabled:opacity-50"
+          style={{ color: '#21474d', backgroundColor: '#efb708' }}
         >
           Bearbeiten
         </Button>
@@ -189,7 +191,7 @@ export function Toolbar({ svgRef }: ToolbarProps) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="border-white/30 hover:bg-white/10" style={{ color: '#ffffff', backgroundColor: 'transparent' }}>
+            <Button variant="outline" className="hover:opacity-90" style={{ color: '#21474d', backgroundColor: '#5dade2' }}>
               Export
             </Button>
           </DropdownMenuTrigger>
@@ -206,8 +208,8 @@ export function Toolbar({ svgRef }: ToolbarProps) {
         <Button
           variant="outline"
           onClick={handleImportClick}
-          className="border-white/30 hover:bg-white/10"
-          style={{ color: '#ffffff', backgroundColor: 'transparent' }}
+          className="hover:opacity-90"
+          style={{ color: '#21474d', backgroundColor: '#58d68d' }}
         >
           Import
         </Button>
@@ -223,13 +225,13 @@ export function Toolbar({ svgRef }: ToolbarProps) {
         <div className="w-px h-6 bg-white/30" />
 
         <div className="flex items-center gap-2">
-          <span className="text-sm text-white/70">Schrift:</span>
+          <span className="text-sm text-white">Schrift:</span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="outline"
-                className="border-white/30 hover:bg-white/10"
-                style={{ fontFamily: `'${fontFamily}', sans-serif`, color: '#ffffff', backgroundColor: 'transparent' }}
+                className="hover:opacity-90"
+                style={{ fontFamily: `'${fontFamily}', sans-serif`, color: '#21474d', backgroundColor: '#f0f0f0' }}
               >
                 {fontFamily}
               </Button>
@@ -248,6 +250,21 @@ export function Toolbar({ svgRef }: ToolbarProps) {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+
+        <div className="w-px h-6 bg-white/30" />
+
+        <Button
+          variant="outline"
+          onClick={toggleLegend}
+          className="hover:opacity-90"
+          style={{
+            color: showLegend ? '#21474d' : '#ffffff',
+            backgroundColor: showLegend ? '#efb708' : 'transparent',
+            borderColor: showLegend ? '#efb708' : 'rgba(255,255,255,0.3)'
+          }}
+        >
+          Legende
+        </Button>
 
         {selectedCircle && (
           <span className="ml-auto text-sm text-white/70">

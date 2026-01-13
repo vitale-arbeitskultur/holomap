@@ -13,13 +13,56 @@ interface PackedCircle extends d3.HierarchyCircularNode<Circle> {
   data: Circle;
 }
 
+// Helper function to truncate text based on available width
+const getTruncatedText = (name: string, radius: number, hasChildren: boolean): string => {
+  if (hasChildren) {
+    // For parent circles, limit based on reasonable pill width
+    const maxPillWidth = 200;
+    const charWidth = 7; // approximate character width at 12px font
+    const maxChars = Math.floor((maxPillWidth - 24) / charWidth);
+    if (name.length > maxChars) {
+      return name.slice(0, maxChars - 1) + '…';
+    }
+    return name;
+  } else {
+    // For leaf circles, limit based on circle diameter
+    const fontSize = Math.min(radius / 3, 14);
+    const charWidth = fontSize * 0.6; // approximate character width
+    const maxWidth = radius * 1.6; // allow text to use ~80% of diameter
+    const maxChars = Math.floor(maxWidth / charWidth);
+    if (name.length > maxChars && maxChars > 0) {
+      return name.slice(0, Math.max(maxChars - 1, 1)) + '…';
+    }
+    return name;
+  }
+};
+
+// Helper function to calculate pill width based on text
+const getPillWidth = (name: string): number => {
+  const charWidth = 7; // approximate character width at 12px font
+  const padding = 24;
+  const maxWidth = 200;
+  return Math.min(name.length * charWidth + padding, maxWidth);
+};
+
 export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
   const internalSvgRef = useRef<SVGSVGElement>(null);
   const svgRef = externalSvgRef || internalSvgRef;
   const containerRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
 
-  const { root, selectedId, setSelected, fontFamily } = useCircleStore();
+  const {
+    root,
+    selectedId,
+    setSelected,
+    fontFamily,
+    dragState,
+    startDrag,
+    setDragTarget,
+    endDrag,
+    moveCircle,
+    canDropOn,
+  } = useCircleStore();
 
   const renderDiagram = useCallback(() => {
     if (!svgRef.current || !containerRef.current || !root) return;
@@ -79,9 +122,15 @@ export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
             .attr('fill', (d) => d.data.color)
             .attr('rx', 10)
             .attr('ry', 10)
-            .attr('x', (d) => d.x - (d.data.name.length * 4 + 12))
+            .attr('x', (d) => {
+              const truncatedName = getTruncatedText(d.data.name, d.r, true);
+              return d.x - getPillWidth(truncatedName) / 2;
+            })
             .attr('y', (d) => d.y - d.r - 12)
-            .attr('width', (d) => d.data.name.length * 8 + 24)
+            .attr('width', (d) => {
+              const truncatedName = getTruncatedText(d.data.name, d.r, true);
+              return getPillWidth(truncatedName);
+            })
             .attr('height', 24);
 
           nodeGroup
@@ -114,7 +163,10 @@ export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
               return hasChildren ? '500' : 'normal';
             })
             .attr('pointer-events', 'none')
-            .text((d) => d.data.name);
+            .text((d) => {
+              const hasChildren = !!(d.children && d.children.length > 0);
+              return getTruncatedText(d.data.name, d.r, hasChildren);
+            });
 
           return nodeGroup;
         },
@@ -131,9 +183,15 @@ export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
           update
             .select('rect.label-bg')
             .attr('fill', (d) => d.data.color)
-            .attr('x', (d) => d.x - (d.data.name.length * 4 + 12))
+            .attr('x', (d) => {
+              const truncatedName = getTruncatedText(d.data.name, d.r, true);
+              return d.x - getPillWidth(truncatedName) / 2;
+            })
             .attr('y', (d) => d.y - d.r - 12)
-            .attr('width', (d) => d.data.name.length * 8 + 24);
+            .attr('width', (d) => {
+              const truncatedName = getTruncatedText(d.data.name, d.r, true);
+              return getPillWidth(truncatedName);
+            });
 
           update
             .select('text')
@@ -157,7 +215,10 @@ export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
               const hasChildren = d.children && d.children.length > 0;
               return hasChildren ? '#fff' : '#333';
             })
-            .text((d) => d.data.name);
+            .text((d) => {
+              const hasChildren = !!(d.children && d.children.length > 0);
+              return getTruncatedText(d.data.name, d.r, hasChildren);
+            });
 
           return update;
         }
@@ -173,6 +234,81 @@ export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
       event.stopPropagation();
       setSelected(d.data.id);
     });
+
+    // Add drag behavior
+    const dragBehavior = d3
+      .drag<SVGGElement, PackedCircle>()
+      .on('start', function (event, d) {
+        // Don't allow dragging root
+        if (d.parent === null) return;
+
+        event.sourceEvent.stopPropagation();
+        startDrag(d.data.id);
+
+        // Add dragging class
+        d3.select(this).classed('dragging', true);
+        d3.select(this).raise(); // Bring to front
+      })
+      .on('drag', function (event, d) {
+        if (!dragState && d.parent === null) return;
+
+        // Move the dragged element visually
+        const [mouseX, mouseY] = d3.pointer(event.sourceEvent, g.node());
+
+        d3.select(this)
+          .select('circle')
+          .attr('cx', mouseX)
+          .attr('cy', mouseY);
+
+        d3.select(this)
+          .select('text')
+          .attr('x', mouseX)
+          .attr('y', mouseY);
+
+        // Find potential drop target
+        const allNodes = packedRoot.descendants();
+        let targetNode: PackedCircle | null = null;
+
+        for (const node of allNodes) {
+          if (node.data.id === d.data.id) continue;
+
+          const dx = mouseX - node.x;
+          const dy = mouseY - node.y;
+          const distance = Math.sqrt(dx * dx + dy * dy);
+
+          if (distance < node.r && canDropOn(node.data.id)) {
+            targetNode = node;
+            break;
+          }
+        }
+
+        // Update visual feedback
+        nodes.select('circle').classed('drop-target', (n) =>
+          targetNode !== null && n.data.id === targetNode.data.id
+        );
+
+        setDragTarget(targetNode?.data.id || null);
+      })
+      .on('end', function (event, d) {
+        if (d.parent === null) return;
+
+        d3.select(this).classed('dragging', false);
+
+        // Remove drop target highlight
+        nodes.select('circle').classed('drop-target', false);
+
+        // Get current drag state before ending
+        const currentDragState = useCircleStore.getState().dragState;
+
+        if (currentDragState?.targetParentId) {
+          moveCircle(d.data.id, currentDragState.targetParentId);
+        }
+
+        endDrag();
+      });
+
+    // Apply drag behavior to all nodes except root
+    nodes.filter((d) => d.parent !== null).call(dragBehavior);
 
     // Click on background to deselect
     svg.on('click', () => {
@@ -225,7 +361,7 @@ export function CircleDiagram({ svgRef: externalSvgRef }: CircleDiagramProps) {
         );
       };
     }
-  }, [root, selectedId, setSelected, svgRef, fontFamily]);
+  }, [root, selectedId, setSelected, svgRef, fontFamily, dragState, startDrag, setDragTarget, endDrag, moveCircle, canDropOn]);
 
   useEffect(() => {
     renderDiagram();

@@ -1,6 +1,17 @@
 import { create } from 'zustand';
 import { Circle, DEFAULT_COLOR, FontName } from '@/types/circle';
 
+export interface LegendEntry {
+  id: string;
+  color: string;
+  label: string;
+}
+
+export interface DragState {
+  draggingId: string;
+  targetParentId: string | null;
+}
+
 function generateId(): string {
   return Math.random().toString(36).substring(2, 11);
 }
@@ -10,16 +21,6 @@ function findCircleById(circle: Circle | null, id: string): Circle | null {
   if (circle.id === id) return circle;
   for (const child of circle.children) {
     const found = findCircleById(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
-function findParentById(circle: Circle | null, id: string): Circle | null {
-  if (!circle) return null;
-  for (const child of circle.children) {
-    if (child.id === id) return circle;
-    const found = findParentById(child, id);
     if (found) return found;
   }
   return null;
@@ -73,10 +74,36 @@ function addChildToCircle(circle: Circle, parentId: string, newChild: Circle): C
   };
 }
 
+function removeCircleFromParent(circle: Circle, circleId: string): Circle {
+  return {
+    ...circle,
+    children: circle.children
+      .filter((child) => child.id !== circleId)
+      .map((child) => removeCircleFromParent(child, circleId)),
+  };
+}
+
+function isDescendant(circle: Circle, ancestorId: string, targetId: string): boolean {
+  if (circle.id === ancestorId) {
+    return findCircleById(circle, targetId) !== null;
+  }
+  for (const child of circle.children) {
+    if (isDescendant(child, ancestorId, targetId)) return true;
+  }
+  return false;
+}
+
 interface CircleStore {
   root: Circle | null;
   selectedId: string | null;
   fontFamily: FontName;
+
+  // Legend
+  legend: LegendEntry[];
+  showLegend: boolean;
+
+  // Drag & Drop
+  dragState: DragState | null;
 
   // Actions
   createCircle: (parentId: string | null, name: string, color?: string) => void;
@@ -89,6 +116,19 @@ interface CircleStore {
   getSelectedCircle: () => Circle | null;
   getCircleById: (id: string) => Circle | null;
   getDescendantCount: (id: string) => number;
+
+  // Legend actions
+  addLegendEntry: (color: string, label: string) => void;
+  updateLegendEntry: (id: string, updates: Partial<Omit<LegendEntry, 'id'>>) => void;
+  deleteLegendEntry: (id: string) => void;
+  toggleLegend: () => void;
+
+  // Drag & Drop actions
+  startDrag: (circleId: string) => void;
+  setDragTarget: (parentId: string | null) => void;
+  endDrag: () => void;
+  moveCircle: (circleId: string, newParentId: string) => void;
+  canDropOn: (targetId: string) => boolean;
 }
 
 const createDefaultRoot = (): Circle => ({
@@ -102,6 +142,9 @@ export const useCircleStore = create<CircleStore>((set, get) => ({
   root: createDefaultRoot(),
   selectedId: null,
   fontFamily: 'Inter',
+  legend: [],
+  showLegend: false,
+  dragState: null,
 
   createCircle: (parentId, name, color = DEFAULT_COLOR) => {
     const newCircle: Circle = {
@@ -188,5 +231,98 @@ export const useCircleStore = create<CircleStore>((set, get) => ({
     const circle = findCircleById(get().root, id);
     if (!circle) return 0;
     return countDescendants(circle);
+  },
+
+  // Legend actions
+  addLegendEntry: (color, label) => {
+    const newEntry: LegendEntry = {
+      id: generateId(),
+      color,
+      label,
+    };
+    set((state) => ({
+      legend: [...state.legend, newEntry],
+    }));
+  },
+
+  updateLegendEntry: (id, updates) => {
+    set((state) => ({
+      legend: state.legend.map((entry) =>
+        entry.id === id ? { ...entry, ...updates } : entry
+      ),
+    }));
+  },
+
+  deleteLegendEntry: (id) => {
+    set((state) => ({
+      legend: state.legend.filter((entry) => entry.id !== id),
+    }));
+  },
+
+  toggleLegend: () => {
+    set((state) => ({ showLegend: !state.showLegend }));
+  },
+
+  // Drag & Drop actions
+  startDrag: (circleId) => {
+    set({ dragState: { draggingId: circleId, targetParentId: null } });
+  },
+
+  setDragTarget: (parentId) => {
+    set((state) => {
+      if (!state.dragState) return state;
+      return {
+        dragState: { ...state.dragState, targetParentId: parentId },
+      };
+    });
+  },
+
+  endDrag: () => {
+    set({ dragState: null });
+  },
+
+  moveCircle: (circleId, newParentId) => {
+    set((state) => {
+      if (!state.root) return state;
+
+      // Don't move to itself
+      if (circleId === newParentId) return state;
+
+      // Don't move root
+      if (state.root.id === circleId) return state;
+
+      // Don't move to a descendant
+      if (isDescendant(state.root, circleId, newParentId)) return state;
+
+      // Get the circle to move
+      const circleToMove = findCircleById(state.root, circleId);
+      if (!circleToMove) return state;
+
+      // Remove from current parent
+      let newRoot = removeCircleFromParent(state.root, circleId);
+
+      // Add to new parent
+      newRoot = addChildToCircle(newRoot, newParentId, circleToMove);
+
+      return { root: newRoot };
+    });
+  },
+
+  canDropOn: (targetId) => {
+    const { dragState, root } = get();
+    if (!dragState || !root) return false;
+
+    const { draggingId } = dragState;
+
+    // Can't drop on itself
+    if (draggingId === targetId) return false;
+
+    // Can't drop root
+    if (root.id === draggingId) return false;
+
+    // Can't drop on descendant
+    if (isDescendant(root, draggingId, targetId)) return false;
+
+    return true;
   },
 }));

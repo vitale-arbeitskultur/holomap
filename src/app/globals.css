@@ -129,3 +129,22 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Drag & Drop styles for CircleDiagram */
+.node.dragging {
+  opacity: 0.7;
+}
+
+.node.dragging circle {
+  cursor: grabbing;
+}
+
+.node circle {
+  cursor: grab;
+}
+
+.node circle.drop-target {
+  stroke-width: 4px;
+  stroke-dasharray: 8 4;
+  filter: brightness(1.2);
+}
